@@ -229,7 +229,7 @@ export class Editor {
     this.observer?.disconnect()
     window.removeEventListener('pointermove', this.onWindowMove)
     this.editing?.ta.remove()
-    this.surface?.delete()
+    this.surface?.dispose()
     this.checker?.delete()
     this.wrap.remove()
   }
@@ -659,7 +659,7 @@ export class Editor {
 
   private makeSurface() {
     const ck = this.ck
-    this.surface?.delete()
+    this.surface?.dispose()
     this.surface = null
     const w = this.surfaceEl.width
     const h = this.surfaceEl.height
@@ -686,7 +686,8 @@ export class Editor {
     p.delete()
     const img = s.makeImageSnapshot()
     this.checker = img.makeShaderOptions(ck.TileMode.Repeat, ck.TileMode.Repeat, ck.FilterMode.Nearest, ck.MipmapMode.None)
-    s.delete()
+    img.delete()
+    s.dispose()
   }
 
   /** Asks for a redraw on the next frame. */

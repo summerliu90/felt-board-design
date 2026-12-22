@@ -461,13 +461,17 @@ export class Renderer implements FaceLookup {
     const k = Math.min(q, 4096 / Math.max(region.width, region.height))
     const surface = ck.MakeSurface(Math.max(1, Math.ceil(region.width * k)), Math.max(1, Math.ceil(region.height * k)))
     if (!surface) return null
-    const c = surface.getCanvas()
-    c.clear(ck.TRANSPARENT)
-    c.scale(k, k)
-    c.translate(-region.left - f.cw / 2, -region.top - f.ch / 2)
-    this.paintText(c, l, t, f.cw)
-    const image = surface.makeImageSnapshot()
-    surface.delete()
+    let image: Image
+    try {
+      const c = surface.getCanvas()
+      c.clear(ck.TRANSPARENT)
+      c.scale(k, k)
+      c.translate(-region.left - f.cw / 2, -region.top - f.ch / 2)
+      this.paintText(c, l, t, f.cw)
+      image = surface.makeImageSnapshot()
+    } finally {
+      surface.dispose()
+    }
     hit?.flat.image.delete()
     const flat = { image, region, k }
     this.flats.set(l.id, { key, flat })
@@ -559,6 +563,26 @@ export class Renderer implements FaceLookup {
     strokePaint?.delete()
   }
 
+  /** Read a bounded raster tile for PDF. Copy out of WASM before disposing. */
+  printPixels(layer: Layer, area: {left:number;top:number;width:number;height:number}, scale:number): Uint8Array {
+    const ck=this.ck
+    const width=Math.round(area.width*scale),height=Math.round(area.height*scale)
+    const surface=ck.MakeSurface(width,height)
+    if(!surface)throw new Error('无法分配打印缓冲区')
+    try {
+      const c=surface.getCanvas()
+      c.clear(ck.TRANSPARENT)
+      c.scale(scale,scale)
+      c.translate(-area.left,-area.top)
+      this.drawLayer(c,layer)
+      const pixels=c.readPixels(0,0,{width,height,colorType:ck.ColorType.RGBA_8888,alphaType:ck.AlphaType.Unpremul,colorSpace:ck.ColorSpace.SRGB})
+      if(!pixels)throw new Error('无法读取打印像素')
+      return new Uint8Array(pixels)
+    } finally {
+      surface.dispose()
+    }
+  }
+
   // --- whole images ------------------------------------------------------------
 
   /**
@@ -590,19 +614,26 @@ export class Renderer implements FaceLookup {
     const h = Math.max(1, Math.round(area.height * scale))
     const surface = ck.MakeSurface(w, h)
     if (!surface) throw new Error(`could not make a ${w}×${h} surface`)
-    const canvas = surface.getCanvas()
-    const format = opts.format ?? 'png'
-    canvas.clear(format === 'jpeg' && (opts.transparent || only) ? ck.WHITE : ck.TRANSPARENT)
-    canvas.scale(scale, scale)
-    canvas.translate(-area.left, -area.top)
-    this.draw(canvas, board, { transparent: opts.transparent || !!only, only })
-    const img = surface.makeImageSnapshot()
-    const fmt = format === 'jpeg' ? ck.ImageFormat.JPEG : format === 'webp' ? ck.ImageFormat.WEBP : ck.ImageFormat.PNG
-    const bytes = img.encodeToBytes(fmt, Math.round((opts.quality ?? 0.92) * 100))
-    img.delete()
-    surface.delete()
-    if (!bytes) throw new Error('could not encode the image')
-    return bytes
+    // MakeSurface allocates the raster buffer separately. delete() alone leaks it.
+    try {
+      const canvas = surface.getCanvas()
+      const format = opts.format ?? 'png'
+      canvas.clear(format === 'jpeg' && (opts.transparent || only) ? ck.WHITE : ck.TRANSPARENT)
+      canvas.scale(scale, scale)
+      canvas.translate(-area.left, -area.top)
+      this.draw(canvas, board, { transparent: opts.transparent || !!only, only })
+      const img = surface.makeImageSnapshot()
+      try {
+        const fmt = format === 'jpeg' ? ck.ImageFormat.JPEG : format === 'webp' ? ck.ImageFormat.WEBP : ck.ImageFormat.PNG
+        const bytes = img.encodeToBytes(fmt, Math.round((opts.quality ?? 0.92) * 100))
+        if (!bytes) throw new Error('could not encode the image')
+        return bytes
+      } finally {
+        img.delete()
+      }
+    } finally {
+      surface.dispose()
+    }
   }
 
   /** A layer's axis-aligned box on its board. */

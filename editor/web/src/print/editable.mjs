@@ -36,3 +36,24 @@ export function imageEditability(layer,u=20){
  const dpi=w&&h?Math.min(w/Math.max(layer.width,1e-9),h/Math.max(layer.height,1e-9))*u*2.54:undefined
  return {label:`${i.crop?'裁切位图':'位图'}：可移位/替换，内部不可拆层${dpi?` · 源 ${Math.floor(dpi)} DPI`:''}`,low:!!dpi&&dpi<150}
 }
+
+// A named backing and its editable text travel together without grouping in the editor.
+export function printItems(doc) {
+ const visible=doc.layers.filter(l=>l.visible && !(l.type==='shape' && l.shape?.kind==='rect' &&
+  /^(底板示意|黑板底色|黑板背景)$/.test(l.name) && !l.x && !l.y && !l.rotation &&
+  l.width===doc.canvas.width && l.height===doc.canvas.height))
+ const code=l=>/^(D\d+) · /.exec(l.name)?.[1]
+ const sets=new Map()
+ for(const l of visible)if(l.type==='image' && /^D\d+ · 底图 /.test(l.name)){
+  const key=code(l)
+  sets.set(key,sets.has(key)?null:{name:l.name,ids:[]})
+ }
+ const items=[]
+ for(const l of visible){
+  const item=sets.get(code(l))
+  if(!item){items.push({name:l.name,ids:[l.id]});continue}
+  if(!item.ids.length)items.push(item)
+  item.ids.push(l.id)
+ }
+ return items
+}

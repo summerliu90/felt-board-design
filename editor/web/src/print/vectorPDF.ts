@@ -64,7 +64,7 @@ export async function drawNativeLayer(pdf:PDFDocument,page:PDFPage,l:Layer,rende
  if(l.type==='image'&&l.image){
   if(style.cornerRadius||style.stroke)return false
   let embedded=cache.images.get(l.image.url)
-  if(!embedded){const response=await fetch(l.image.url);if(!response.ok)throw new Error(`素材无法读取：${l.name}`);const bytes=new Uint8Array(await response.arrayBuffer());if(bytes[0]===255&&bytes[1]===216)embedded=await pdf.embedJpg(bytes);else if(bytes[0]===137&&bytes[1]===80)embedded=await pdf.embedPng(bytes);else return false;cache.images.set(l.image.url,embedded)}
+  if(!embedded){const response=await fetch(l.image.url);if(!response.ok)throw new Error(`素材无法读取：${l.name}`);const bytes=new Uint8Array(await response.arrayBuffer());if(bytes[0]===255&&bytes[1]===216)embedded=await pdf.embedJpg(bytes);else if(bytes[0]===137&&bytes[1]===80)embedded=await pdf.embedPng(bytes);else return false;await embedded.embed();cache.images.set(l.image.url,embedded)}
   const crop=l.image.crop??{x:0,y:0,width:embedded.width,height:embedded.height}
   page.pushOperators(pushGraphicsState());matrix(page,contentMatrix(l,frame));page.pushOperators(rectangle(-frame.cw/2,-frame.ch/2,frame.cw,frame.ch),clip(),endPath())
   // The image XObject remains at its original pixel dimensions under an affine transform and crop.
